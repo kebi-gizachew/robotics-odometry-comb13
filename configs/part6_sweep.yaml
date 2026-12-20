@@ -1,0 +1,37 @@
+# Part 6 bonus — single measurable extension plan
+# This file is a human-readable experiment manifest; scripts/run_part6_bonus.sh
+# consumes the same settings via CLI flags (or defaults below).
+# IMPORTANT: never write expected/fabricated numbers here. Only measured results
+# may be recorded, and they belong in results/part6_bonus/ and report Appendix B.
+part6:
+  # Default measurable extension: run Point-LIO on the SAME sequence as Part 3
+  # (FAST-LIO2) and compare ATE/RPE under identical ground truth and evo settings.
+  default_extension:
+    method: point_lio
+    dataset: same_sequence_as_part3   # [VERIFY] actual bag name recorded at run time
+    odom_topic: "/aft_mapped_to_init"
+    evaluation: "evo_ape + evo_rpe (trans_part, same align/delta as Part 3)"
+
+  # Alternative extensions (select one):
+  alternative_extensions:
+    second_sequence:
+      method: point_lio
+      dataset: second_sequence       # [VERIFY] provide --bag path
+      purpose: "test same algorithm on a second sequence"
+
+    single_parameter_ablation:
+      # Ablate ONE parameter, keep everything else controlled.
+      method: fast_lio             # or point_lio
+      parameter: filter_size_surf  # [VERIFY] exact parameter name exists in the yaml
+      values: [0.5, 0.3, 0.2]      # [VERIFY] values are valid for the chosen method
+      controlled_variables:
+        - "same bag, same ground truth"
+        - "same evo alignment and RPE delta (1.0 m)"
+        - "same hardware / ROS 2 distro / build flags"
+        - "same all other parameters"
+      success_criterion: "report measured ATE/RPE per value; no fabricated results"
+
+  reporting_rules:
+    - "Only measured values from results/part6_bonus/ may appear in Appendix B."
+    - "If a run fails, record symptom/diagnosis/fix in docs/error_log.md."
+    - "Report [VERIFY] for any value not yet measured on the target machine."

@@ -1,0 +1,54 @@
+# FAST-LIO2 ROS 2 override template (package: fast_lio, upstream pinned commit in src/README.md)
+# Passed via:
+#   ros2 launch fast_lio mapping_rviz.launch.py \
+#       config_path:=$(pwd)/configs config_file:=fastlio2_override.yaml use_sim_time:=true
+#
+# Template defaults match upstream config/velodyne.yaml (Velodyne-style PointCloud2).
+# Every dataset-dependent value below MUST be verified against your bag before running.
+# Look for the [VERIFY] tags.
+/**:  # [VERIFY] verify node namespace/name matches fast_lio (upstream uses wildcard /**)
+    ros__parameters:
+        feature_extract_enable: false   # FAST-LIO2 direct mode: no feature extraction
+        point_filter_num: 4             # [VERIFY] input downsampling (upstream velodyne: 4, avia: 3)
+        max_iteration: 3
+        filter_size_surf: 0.5           # [VERIFY] m, map voxel size; main Part 6 ablation parameter for FAST-LIO2
+        filter_size_map: 0.5
+        cube_side_length: 1000.0
+        runtime_pos_log_enable: false
+        map_file_path: "./test.pcd"
+
+        common:
+            lid_topic: "/velodyne_points"     # [VERIFY] LiDAR topic in your bag
+            imu_topic: "/imu/data"            # [VERIFY] IMU topic in your bag
+            time_sync_en: false
+            time_offset_lidar_to_imu: 0.0     # [VERIFY] only non-zero if calibrated (e.g. LI-Init)
+
+        preprocess:
+            lidar_type: 2                     # 1=Livox, 2=Velodyne, 3=Ouster [VERIFY]
+            scan_line: 32                     # [VERIFY] match LiDAR (16/32/64/...)
+            scan_rate: 10                     # [VERIFY] Hz, Velodyne only
+            timestamp_unit: 2                 # 0=s, 1=ms, 2=us, 3=ns [VERIFY]
+            blind: 2.0                        # m, minimum range filter [VERIFY]
+
+        mapping:
+            acc_cov: 0.1
+            gyr_cov: 0.1
+            b_acc_cov: 0.0001
+            b_gyr_cov: 0.0001
+            fov_degree: 360.0                 # [VERIFY] 360 for spinning LiDAR, 90 for Avia
+            det_range: 100.0                  # [VERIFY] m
+            extrinsic_est_en: false
+            extrinsic_T: [0.0, 0.0, 0.28]     # [VERIFY] LiDAR translation in IMU body frame (m)
+            extrinsic_R: [1.0, 0.0, 0.0,      # [VERIFY] LiDAR rotation in IMU body frame (row-major)
+                          0.0, 1.0, 0.0,
+                          0.0, 0.0, 1.0]
+
+        publish:
+            path_en: false
+            scan_publish_en: true
+            dense_publish_en: true
+            scan_bodyframe_pub_en: true
+
+        pcd_save:
+            pcd_save_en: true                 # [VERIFY] set false to avoid large PCD writes
+            interval: -1

@@ -1,0 +1,54 @@
+# ROS 2 build artifacts
+build/
+install/
+log/
+
+# Colcon / ROS tooling
+.colcon/
+*.log
+
+# Fetched upstream ROS 2 packages (pinned in scripts/fetch_sources.sh)
+src/FAST_LIO_ROS2/
+src/point_lio_ros2/
+
+# ROS bags / recordings (large binary data, never commit)
+bags/
+*.bag
+*.db3
+*.mcap
+*.metadata.yaml
+*.bag.active
+results/**/odom_bag/
+results/**/*.bag/
+results/**/*.mcap
+
+# PCD maps / point clouds produced at runtime
+PCD/
+*.pcd
+*.ply
+
+# Raw media (do not commit screen recordings or unresized raw captures)
+*.mp4
+*.mov
+*.mkv
+*.avi
+docs/media/raw/
+
+# Python / editor / OS noise
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
