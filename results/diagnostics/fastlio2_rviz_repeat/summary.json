@@ -1,0 +1,36 @@
+{
+  "runs": [
+    {
+      "label": "fastlio2_rviz_repeat",
+      "metric": "ape",
+      "align": "se3",
+      "format": "tum",
+      "rpe_delta": "",
+      "rpe_delta_unit": "",
+      "rmse": 1.1963317011907904,
+      "mean": 1.0669085447468682,
+      "median": 0.8320677916763791,
+      "std": 0.5412168663485741,
+      "min": 0.21953090391032343,
+      "max": 2.499674620709673,
+      "sse": 453.69342394987393,
+      "npairs": 317
+    },
+    {
+      "label": "fastlio2_rviz_repeat",
+      "metric": "rpe",
+      "align": "se3",
+      "format": "tum",
+      "rpe_delta": 10.0,
+      "rpe_delta_unit": "m",
+      "rmse": 0.9603394928391612,
+      "mean": 0.8189806463987123,
+      "median": 0.6800571111601686,
+      "std": 0.5015203309248042,
+      "min": 0.3380279953301292,
+      "max": 2.475198356926944,
+      "sse": 46.112597075328864,
+      "npairs": 50
+    }
+  ]
+}
