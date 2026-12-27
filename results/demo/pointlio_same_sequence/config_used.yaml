@@ -1,0 +1,81 @@
+# Point-LIO ROS 2 override template (package: point_lio, upstream pinned commit in src/README.md)
+# Defaults follow upstream config/velody16.yaml (Velodyne-style PointCloud2).
+# Point-LIO launch files hardcode their config path, so this file is used by running
+# the node directly:
+#   ros2 run point_lio pointlio_mapping --ros-args \
+#       -r __node:=laserMapping -p use_sim_time:=true \
+#       --params-file configs/pointlio_override.yaml
+#
+# Dataset: UrbanLoco HK-Data20190117 ("ulhk_4" in both papers), Velodyne HDL-32E + Xsens MTi-10.
+# Values follow upstream config + launch defaults except those marked CHANGED.
+# Dataset values were checked against the bag contents on 2026-12-26.
+/**:
+    ros__parameters:
+        # Flat parameters normally injected by upstream launch/mapping_velody16.launch.py.
+        # Required here because we launch pointlio_mapping directly with --params-file.
+        use_imu_as_input: false
+        prop_at_freq_of_imu: true
+        check_satu: true
+        init_map_size: 10
+        point_filter_num: 4                 # downsampling; Part 6 ablation candidate
+        space_down_sample: true
+        filter_size_surf: 0.5               # m
+        filter_size_map: 0.5                # m
+        cube_side_length: 1000.0
+        runtime_pos_log_enable: false
+
+        common:
+            lid_topic: "/velodyne_points_0"   # CHANGED (upstream /velodyne_points): topic name in the ROS 2 bag
+            imu_topic: "/imu/data"            # 100 Hz
+            con_frame: false
+            con_frame_num: 1
+            cut_frame: false
+            cut_frame_time_interval: 0.1
+            time_lag_imu_to_lidar: 0.0        # calibrated time offset
+
+        preprocess:
+            lidar_type: 2                     # 1=Livox, 2=Velodyne, 3=Ouster
+            scan_line: 32                     # match LiDAR (16/32/64/...)
+            timestamp_unit: 2                 # unused here: clouds have no per-point time, so offsets come from yaw + scan rate
+            blind: 2.0                        # m, minimum range filter
+
+        mapping:
+            imu_en: true
+            start_in_aggressive_motion: false
+            extrinsic_est_en: false
+            imu_time_inte: 0.01               # 1 / IMU rate (100 Hz here)
+            satu_acc: 0.30                    # CHANGED (upstream 30.0): compared with raw data, see acc_norm
+            satu_gyro: 35.0                   # gyroscope saturation
+            acc_norm: 0.0979                  # CHANGED (upstream 9.81): measured |accel| at rest; bag stores 0.01 x m/s^2
+            lidar_meas_cov: 0.01
+            acc_cov_output: 500.0
+            gyr_cov_output: 1000.0
+            b_acc_cov: 0.0001
+            b_gyr_cov: 0.0001
+            imu_meas_acc_cov: 0.1
+            imu_meas_omg_cov: 0.1
+            gyr_cov_input: 0.01
+            acc_cov_input: 0.1
+            plane_thr: 0.1                    # plane threshold (0.05/0.1)
+            match_s: 81.0
+            fov_degree: 180.0                 # 180 for Velodyne per upstream template
+            det_range: 100.0                  # m
+            gravity_align: true
+            gravity: [0.0, 0.0, -9.810]       # gravity vector convention
+            gravity_init: [0.0, 0.0, -9.810]  #
+            extrinsic_T: [0.0, 0.0, 0.28]     # upstream labels this value "ulhk"
+            extrinsic_R: [1.0, 0.0, 0.0,      # upstream labels identity "ulhk 4"
+                          0.0, 1.0, 0.0,
+                          0.0, 0.0, 1.0]
+
+        odometry:
+            publish_odometry_without_downsample: false
+
+        publish:
+            path_en: true
+            scan_publish_en: true
+            scan_bodyframe_pub_en: false
+
+        pcd_save:
+            pcd_save_en: false
+            interval: -1
