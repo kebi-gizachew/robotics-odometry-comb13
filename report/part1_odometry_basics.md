@@ -1,111 +1,98 @@
-# Part 1 — Odometry Basics (Draft)
+# Part 1 — Odometry Basics
 
-> Scope: LiDAR–inertial odometry (LIO) fundamentals needed to interpret Parts 2–6.
-> Any dataset/hardware-specific value is marked `[VERIFY]` and must be replaced
-> with measured/confirmed values before submission.
+> LiDAR-inertial odometry (LIO) fundamentals needed to read Parts 2 to 6.
+> Reference numbers follow `report/ieee_refs.md`.
 
 ## 1.1 Problem statement
 
-Odometry estimates the sensor platform's motion over time from onboard
-measurements, without requiring a prior map. A LiDAR–inertial odometry system
-fuses:
+Odometry estimates how a sensor platform moves over time from onboard
+measurements, without a prior map. A LiDAR-inertial system fuses:
 
-- **LiDAR point clouds** $Z_k$ with per-point timestamps at times $t_k$, giving
-  geometric constraints against a local map; and
-- **IMU measurements** (specific force $a_m$ and angular rate $\omega_m$) at high
-  rate, providing short-term motion prediction and gravity observability.
+- **LiDAR points**, sampled one after another during a scan, which give geometric
+  constraints against a local map; and
+- **IMU measurements** (acceleration $a_m$ and angular rate $\omega_m$) at a higher
+  rate, which predict short-term motion and make gravity observable.
 
-The state typically estimated is
-$x = (R, p, v, b_a, b_g)$ (orientation, position, velocity, accelerometer and
-gyroscope biases), with gravity $g$ either known or estimated
-`[VERIFY: exact state definition in each paper, Eq./Sec. numbers]`.
+The core state is $x = (R, p, v, b_\omega, b_a, g)$: orientation, position, velocity,
+gyroscope bias, accelerometer bias and gravity. The two papers extend it differently:
 
-The IMU measurement model is:
+- **FAST-LIO2** adds the LiDAR-IMU extrinsic rotation and translation
+  ([1], Eq. (2), Sec. IV-A).
+- **Point-LIO** adds the angular velocity and acceleration of the body
+  ([2], Eq. (4), Sec. 4.2.1).
+
+Both states have 24 dimensions. The usual IMU measurement model is
 
 $$a_m = R^\top(\ddot p - g) + b_a + n_a, \qquad
-\omega_m = \omega + b_g + n_g$$
+\omega_m = \omega + b_\omega + n_\omega$$
 
-with Gaussian noise $n_a, n_g$ and slowly varying biases
-`[VERIFY: notation matches paper]`.
+with Gaussian noise $n_a, n_\omega$ and slowly changing (random-walk) biases.
 
-## 1.2 Two families of LiDAR-inertial fusion
+## 1.2 Two ways to fuse LiDAR and IMU
 
-1. **Loosely coupled** — LiDAR odometry and IMU integration are separate, then
-   fused (e.g., EKF over poses). Simpler, but less robust under fast motion.
-2. **Tightly coupled** — raw LiDAR residuals and IMU propagation are combined in
-   one estimator (iterated EKF / factor graph). Both assigned papers
-   (FAST-LIO2 [1], Point-LIO [2]) use tightly coupled LiDAR-inertial estimation.
+1. **Loosely coupled**: the IMU gives an initial pose for a separate scan registration.
+   Simpler, but usually less robust and accurate ([2], Sec. 2.3).
+2. **Tightly coupled**: LiDAR residuals and IMU data are combined in one estimator, by
+   Kalman filtering or optimization. FAST-LIO2 [1] and Point-LIO [2] are both tightly
+   coupled Kalman filters.
 
 ## 1.3 Scan-to-map registration
 
-Given a current scan and a local map, registration minimizes a point-to-plane
-(or point-to-map) residual. FAST-LIO2 [1] performs **direct** registration on raw
-points against an incrementally maintained map (ikd-Tree) and avoids explicit
-feature extraction; the exact residual and update equations should be cited from
-the paper `[VERIFY: Eq. numbers, Sec./page]`. Point-LIO [2] retains a similar
-registration principle but performs point-by-point state updates to handle
-high-bandwidth motion and aggressive dynamics `[VERIFY: paper Sec./Eq./page]`.
+Both methods use the same geometric idea. A LiDAR point is moved to the global frame with
+the current pose, its five nearest map points are found, and a small plane is fitted to
+them. The residual is the distance from the point to that plane:
 
-## 1.4 Trajectory evaluation metrics (evo)
+$$z = u^\top\left({}^G T_I~{}^I T_L~{}^L p - q\right)$$
 
-Let estimated positions be $\hat p_i$ and reference (ground-truth) positions be
-$p_i$ after optional rigid/scale alignment $S$ (Umeyama). We use the `evo`
-toolbox [5] with `trans_part` error mode.
+where $u$ is the plane normal and $q$ a point on the plane ([1], Eq. (9), Sec. IV-B).
+Point-LIO uses the same type of residual for one point at a time ([2], Eqs. (6) and (12)).
+The difference is **when** the state is updated: FAST-LIO2 updates once per scan, Point-LIO
+updates at the time of each point.
 
-### Absolute Trajectory Error (ATE)
+## 1.4 Trajectory evaluation (evo)
+
+Let $\hat T_i$ be the estimated pose, $T_i$ the ground-truth pose and $S$ the rigid
+transform that aligns the two trajectories (Umeyama). We use `evo` [5] with the
+translation part of the error (`trans_part`).
+
+**Absolute Trajectory Error (ATE, called APE in evo)** measures global consistency:
 
 $$\mathrm{ATE}_{\mathrm{RMSE}} = \sqrt{\frac{1}{N}\sum_{i=1}^{N}
-\lVert \mathrm{trans}\!\left(S(\hat T_i)^{-1} T_i\right)\rVert^2 }$$
+\lVert \mathrm{trans}(T_i^{-1}~S~\hat T_i)\rVert^2 }$$
 
-ATE measures global consistency of the estimated trajectory against ground truth.
-It requires temporal association between estimated and reference poses.
+**Relative Pose Error (RPE)** measures local drift over pose pairs $(i, j)$ that are a fixed
+distance $\Delta$ apart:
 
-### Relative Pose Error (RPE)
+$$\mathrm{RPE}_{\mathrm{RMSE}} = \sqrt{\frac{1}{M}\sum_{(i,j)}
+\lVert \mathrm{trans}\left((T_i^{-1} T_j)^{-1}
+(\hat T_i^{-1} \hat T_j)\right)\rVert^2 }$$
 
-For pose pairs separated by a fixed distance/time $\Delta$:
+### Settings used for every result in this repository
 
-$$\mathrm{RPE}_{\mathrm{RMSE}} = \sqrt{\frac{1}{M}\sum_{j=1}^{M}
-\lVert \mathrm{trans}\!\left((T_{j+\Delta}^{-1} T_j)^{-1}
-((\hat T_{j+\Delta}^{-1} \hat T_j))\right)\rVert^2 }$$
-
-RPE measures local drift per unit motion/time. This project evaluates RPE with
-`--delta 1.0 --delta_unit m` by default `[VERIFY: final chosen delta for report]`.
-
-### Alignment and reporting convention
-
-| Setting | Value used in this repo | Notes |
+| Setting | Value | Reason |
 |---|---|---|
-| `evo_ape` error mode | `-r trans_part` | translation-only ATE |
-| `evo_rpe` error mode | `-r trans_part` | translation-only RPE |
-| Alignment | `sim3` (`--align --correct_scale`) by default | `se3` (`--align`) and `none` also supported; **must be reported consistently** |
-| Max time diff | `0.01 s` default in `eval_evo.py` | adjust if bag/GT timestamps are noisy `[VERIFY]` |
-| RPE delta | `1.0 m` default | `[VERIFY]` final value |
-| Ground-truth format | TUM default | `kitti`, `euroc`, `bag` also supported `[VERIFY: actual GT format]` |
+| Error part | `trans_part` | translation error in metres |
+| Alignment | SE(3) (`--align`) | LiDAR odometry has metric scale; Sim(3) would hide scale error |
+| RPE distance $\Delta$ | 10 m | ground truth is only 1 Hz, so 1 m steps are too short |
+| Time association | estimate interpolated at the 1 Hz ground-truth stamps | nearest-stamp matching at 0.01 s would drop most poses |
+| Trajectory format | TUM | written by `scripts/extract_gt.py` and `scripts/eval_evo.py` |
 
-All numbers in this report must come from actual `results/` outputs and must not
-be fabricated. Replace `[VERIFY]` tags with measured values and file paths.
+## 1.5 Experimental platform and dataset
 
-## 1.5 Experimental platform and dataset (to be confirmed)
+| Item | Value |
+|---|---|
+| CPU | Intel Core Ultra 7 255U, 14 logical CPUs |
+| GPU | integrated Intel Graphics, not used by either method |
+| RAM | 15.4 GB, of which 7.5 GB is available to WSL2 |
+| OS | Ubuntu 22.04.5 in WSL2 on Windows 11, kernel 6.18.58.1-microsoft-standard-WSL2 |
+| ROS 2 / evo | Humble / 1.38.0 |
+| Dataset | UrbanLoco [6], sequence `HK-Data20190117` (`ulhk_4` in both papers) |
+| Length | 321.6 s and 600.7 m; the car is parked for the first 84 s |
+| LiDAR | Velodyne HDL-32E, 32 lines, 10 Hz, topic `/velodyne_points_0`, 3178 scans |
+| IMU | Xsens MTi-10, 100 Hz, topic `/imu/data` |
+| Ground truth | NovAtel SPAN (`INSPVAX`), 1 Hz, 318 poses |
+| Extrinsics LiDAR to IMU | translation (0, 0, 0.28) m, identity rotation |
 
-| Item | Value | Status |
-|---|---|---|
-| CPU | `[VERIFY: lscpu output]` | Not yet recorded on target machine |
-| GPU | `[VERIFY: lspci / nvidia-smi]` | Not yet recorded |
-| RAM | `[VERIFY: free -h]` | Not yet recorded |
-| OS / kernel | `[VERIFY: uname -a on target host]` | Authoring host was Windows/MSYS; target must be Ubuntu |
-| ROS 2 distro | `[VERIFY: echo $ROS_DISTRO]` | Humble recommended by upstream |
-| Dataset / bag path | `[VERIFY: bag path and name]` | Manual input required |
-| Ground truth source | `[VERIFY: motion-capture / SLAM benchmark GT]` | Manual input required |
-| LiDAR model & rate | `[VERIFY]` | Must match override YAML |
-| IMU model & rate | `[VERIFY]` | Must match override YAML |
-| Extrinsics $T_{L}^{I}$ | `[VERIFY]` | Must match override YAML |
+## 1.6 How to reproduce
 
-## 1.6 Reproduction pointers
-
-1. Fetch pinned sources: `bash scripts/fetch_sources.sh`.
-2. Build: `bash scripts/build_ws.sh` (after sourcing `livox_ros_driver2`).
-3. Edit `configs/fastlio2_override.yaml` / `configs/pointlio_override.yaml` for
-   the dataset (all `[VERIFY]` fields).
-4. Run Part 3: `bash scripts/run_part3_fastlio2.sh --bag <BAG>`.
-5. Evaluate: `python3 scripts/eval_evo.py ...` (see README).
-6. Record real issues in `docs/error_log.md`.
+The commands are in `README.md`. Problems met on the way are in `docs/error_log.md`.
