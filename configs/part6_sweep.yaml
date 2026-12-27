@@ -8,7 +8,7 @@ part6:
   # (FAST-LIO2) and compare ATE/RPE under identical ground truth and evo settings.
   default_extension:
     method: point_lio
-    dataset: same_sequence_as_part3   # [VERIFY] actual bag name recorded at run time
+    dataset: same_sequence_as_part3   # UrbanLoco HK-Data20190117
     odom_topic: "/aft_mapped_to_init"
     evaluation: "evo_ape + evo_rpe (trans_part, same align/delta as Part 3)"
 
@@ -16,17 +16,17 @@ part6:
   alternative_extensions:
     second_sequence:
       method: point_lio
-      dataset: second_sequence       # [VERIFY] provide --bag path
+      dataset: second_sequence       # not run; needs its own --bag and --gt
       purpose: "test same algorithm on a second sequence"
 
     single_parameter_ablation:
       # Ablate ONE parameter, keep everything else controlled.
       method: fast_lio             # or point_lio
-      parameter: filter_size_surf  # [VERIFY] exact parameter name exists in the yaml
-      values: [0.5, 0.3, 0.2]      # [VERIFY] values are valid for the chosen method
+      parameter: filter_size_surf  # m, voxel size of the downsampled scan
+      values: [0.5, 0.3, 0.2]      # 0.5 = baseline
       controlled_variables:
         - "same bag, same ground truth"
-        - "same evo alignment and RPE delta (1.0 m)"
+        - "same evo alignment and RPE delta (10 m)"
         - "same hardware / ROS 2 distro / build flags"
         - "same all other parameters"
       success_criterion: "report measured ATE/RPE per value; no fabricated results"
@@ -34,4 +34,4 @@ part6:
   reporting_rules:
     - "Only measured values from results/part6_bonus/ may appear in Appendix B."
     - "If a run fails, record symptom/diagnosis/fix in docs/error_log.md."
-    - "Report [VERIFY] for any value not yet measured on the target machine."
+    - "Leave out any value that was not measured."

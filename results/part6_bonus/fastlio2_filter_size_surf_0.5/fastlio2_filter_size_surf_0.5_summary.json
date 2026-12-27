@@ -1,0 +1,37 @@
+{
+  "label": "fastlio2_filter_size_surf_0.5",
+  "metrics": [
+    {
+      "label": "fastlio2_filter_size_surf_0.5",
+      "metric": "ape",
+      "align": "se3",
+      "format": "tum",
+      "rpe_delta": "",
+      "rpe_delta_unit": "",
+      "rmse": 1.1962202040645291,
+      "mean": 1.0669780334358048,
+      "median": 0.853585051561513,
+      "std": 0.5408332948124096,
+      "min": 0.1972294877867065,
+      "max": 2.5100808561628583,
+      "sse": 453.60886018606226,
+      "npairs": 317
+    },
+    {
+      "label": "fastlio2_filter_size_surf_0.5",
+      "metric": "rpe",
+      "align": "se3",
+      "format": "tum",
+      "rpe_delta": 10.0,
+      "rpe_delta_unit": "m",
+      "rmse": 0.9606855761233669,
+      "mean": 0.8199157367652642,
+      "median": 0.6844238051421836,
+      "std": 0.5006545323635447,
+      "min": 0.3377594869614228,
+      "max": 2.4739410645230304,
+      "sse": 46.145838808574275,
+      "npairs": 50
+    }
+  ]
+}

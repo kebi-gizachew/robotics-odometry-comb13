@@ -4,13 +4,27 @@ ROS 2 LiDAR-inertial odometry benchmark for **Combination 13: FAST-LIO2 vs.
 Point-LIO**, with an `evo` ATE/RPE evaluation pipeline and a Part 6 bonus
 extension.
 
-> **Status of this repository scaffold (prepared 2026-12-20):** all configs,
-> scripts, docs, and report drafts are in place and dry-run/syntax checked on a
-> Windows/MSYS authoring host. ROS 2 (Humble) and `evo` were **not** installed on
-> that host, so the workspace build and live bag runs must be executed on the
-> target Ubuntu + ROS 2 machine. No metrics, hardware specs, or paper
-> page/table numbers are fabricated anywhere in this repo; unconfirmed items are
-> marked `[VERIFY]`.
+**Author:** Kebron Gizachew
+
+Both methods were built and run on ROS 2 Humble with the UrbanLoco sequence `HK-Data20190117`
+(`ulhk_4` in both papers, 600.7 m), and evaluated against its ground truth.
+
+| Run | ATE RMSE (m) | RPE RMSE over 10 m (m) | Scans processed, of 3178 |
+|---|---|---|---|
+| FAST-LIO2 (Part 3) | 1.201 | 0.993 | 3167 |
+| Point-LIO (Part 6) | 1.293 | 1.009 | 3173 |
+| FAST-LIO2, voxel 0.5 m (sweep baseline) | 1.196 | 0.961 | 3169 |
+| FAST-LIO2, voxel 0.3 m | 1.232 | 1.047 | 3163 |
+| FAST-LIO2, voxel 0.2 m | 1.239 | 1.048 | 3138 |
+
+SE(3) alignment, no scale correction. The two methods are about equally accurate here: the
+difference is smaller than the effect of the uncertain ground-truth time (`docs/error_log.md`,
+row 21).
+
+![Trajectories and errors](results/comparison.png)
+
+The report is in [`report/report_draft.md`](report/report_draft.md). The demo video is submitted
+separately, because videos are not stored in Git.
 
 ---
 
@@ -29,14 +43,15 @@ extension.
 
 ---
 
-## 2. Prerequisites (target machine)
+## 2. Prerequisites
 
-- Ubuntu 22.04 + **ROS 2 Humble** (upstream READMEs recommend Humble; other
-  distros `[VERIFY]`).
+- Ubuntu 22.04 + **ROS 2 Humble**. Tested on Ubuntu 22.04.5 in WSL2 on Windows 11 (Intel Core
+  Ultra 7 255U, 7.5 GB RAM for WSL2). Other distributions were not tested.
 - `colcon`, `rosdep`, `git`, `python3`, `ros-<distro>-pcl-ros`,
   `ros-<distro>-pcl-conversions`, `ros-<distro>-visualization-msgs`.
-- **`livox_ros_driver2`** built in a separate workspace and sourced **before**
-  building — required by both upstream packages (check their READMEs). Example:
+- **`livox_ros_driver2`** — required by both upstream packages at build time. For the runs here it
+  was placed in `src/` and built with the workspace. A separate workspace, sourced before building,
+  also works:
 
 ```bash
 mkdir -p ~/ws_livox/src && cd ~/ws_livox/src
@@ -57,7 +72,7 @@ python3 -m pip install evo --upgrade --no-binary evo
 ## 3. Clone / fetch and build
 
 ```bash
-# In the repo root (default location ~/Downloads/Robotics/comb-13 or your clone):
+# In the repo root (the folder of your clone):
 bash scripts/fetch_sources.sh          # clones/updates pinned commits into src/
 bash scripts/build_ws.sh               # rosdep install + colcon build --symlink-install
 source install/setup.bash
@@ -70,11 +85,16 @@ preview. `scripts/fetch_sources.sh` can also be dry-run and retries clones.
 Workspace layout:
 
 ```
-configs/    fastlio2_override.yaml, pointlio_override.yaml, part6_sweep.yaml
+configs/    fastlio2_override.yaml, pointlio_override.yaml, part6_sweep.yaml,
+            fastdds_large_clouds.xml, fastlio2.rviz, pointlio.rviz
 scripts/    fetch_sources.sh, build_ws.sh, run_part3_fastlio2.sh,
-            run_part6_bonus.sh, eval_evo.py, record_check.sh
+            run_part6_bonus.sh, eval_evo.py, record_check.sh,
+            fetch_dataset.py, extract_gt.py, check_time_offset.py,
+            compare_results.py, record_rviz.py, demo_session.sh,
+            make_demo_video.py
 docs/       error_log.md, rviz_checklist.md
-results/    part3/  part6_bonus/        (run outputs; large bags gitignored)
+results/    part3/  part6_bonus/  diagnostics/  demo/  comparison.png
+            (run outputs; large bags gitignored)
 report/     part1_odometry_basics.md, part2_paper_forms.md,
             part4_comparison.md, part6_bonus.md, report_draft.md,
             references.bib, ieee_refs.md
@@ -85,7 +105,20 @@ src/        upstream packages fetched at pinned commits (gitignored)
 
 ## 4. Configure for your dataset
 
-Edit both templates and replace every `[VERIFY]` value with bag-confirmed values:
+The sequence is UrbanLoco `HK-Data20190117`, called `ulhk_4` in both papers. Download
+it (5.83 GB, resumable, already ROS 2 format) and extract the ground truth:
+
+```bash
+python3 -m pip install --user rosbags "scipy>=1.13,<1.16"
+python3 scripts/fetch_dataset.py --jobs 4      # -> ~/bags/raw/HK-Data20190117
+python3 scripts/extract_gt.py --bag ~/bags/raw/HK-Data20190117 \
+    --out ~/bags/gt/HK-Data20190117_gt.tum --yaw-offset -90
+```
+
+`--yaw-offset -90` turns the SPAN body axes into the IMU axes. It affects only the
+orientation (and so the RPE), not the positions.
+
+Both configs are already set for this sequence. For another one, check:
 
 - `configs/fastlio2_override.yaml` (used via `mapping_rviz.launch.py`'s
   `config_path`/`config_file` args).
@@ -99,8 +132,8 @@ Key items to confirm: LiDAR/IMU topics, `lidar_type` (1 Livox, 2 Velodyne,
 Inspect the bag first:
 
 ```bash
-ros2 bag info /path/to/bag
-bash scripts/record_check.sh --mode preflight --bag /path/to/bag
+ros2 bag info ~/bags/raw/HK-Data20190117
+bash scripts/record_check.sh --mode preflight --bag ~/bags/raw/HK-Data20190117
 ```
 
 ---
@@ -112,7 +145,7 @@ Known topic from pinned source: FAST-LIO2 publishes odometry on `/Odometry`
 
 ```bash
 source install/setup.bash
-bash scripts/run_part3_fastlio2.sh --bag /path/to/bag \
+bash scripts/run_part3_fastlio2.sh --bag ~/bags/raw/HK-Data20190117 \
     --config configs/fastlio2_override.yaml \
     --label fastlio2_part3 --rviz true
 ```
@@ -122,6 +155,19 @@ What the script does: launches
 records `/Odometry` to `results/part3/fastlio2_part3/odom_bag`, plays the bag
 with `--clock`, then stops both and saves logs + `run_manifest.txt` +
 `config_used.yaml`. Use `--rate 1.0`, `--duration 0`, `--dry-run` as needed.
+
+Both run scripts load `configs/fastdds_large_clouds.xml`. Without it, Fast DDS silently
+drops about a quarter of the scans (see `docs/error_log.md`, row 18).
+
+On WSL2 the scripts also set `LIBGL_ALWAYS_SOFTWARE=1`: RViz on the WSL GPU driver stalls
+playback and hangs (row 23). The vehicle stands still for the first 84 s of the bag.
+
+Check how sensitive the ATE is to the ground-truth clock (row 21):
+
+```bash
+python3 scripts/check_time_offset.py --ref ~/bags/gt/HK-Data20190117_gt.tum \
+    --est results/part3/fastlio2_part3/est.tum
+```
 
 RViz launch for a real sensor (upstream style, not bag):
 
@@ -142,16 +188,16 @@ python3 scripts/eval_evo.py --extract-bag results/part3/fastlio2_part3/odom_bag 
 # 2) ATE + RPE against ground truth
 python3 scripts/eval_evo.py \
     --est results/part3/fastlio2_part3/est.tum \
-    --ref /path/to/groundtruth.tum \
+    --ref ~/bags/gt/HK-Data20190117_gt.tum \
     --format tum \
     --out-dir results/part3/fastlio2_part3 \
     --label fastlio2_part3 \
-    --align sim3
+    --align se3
 ```
 
-`--align` choices map to evo flags: `none`, `se3` (`--align`), `sim3`
-(`--align --correct_scale`). Default RPE is 1.0 m (`--rpe-delta`,
-`--rpe-delta-unit`). `eval_evo.py` writes:
+`--align` choices map to evo flags: `none`, `se3` (`--align`, default), `sim3`
+(`--align --correct_scale`; hides scale error, so not used here). Default RPE delta is
+10 m (`--rpe-delta`, `--rpe-delta-unit`) because the ground truth is 1 Hz. `eval_evo.py` writes:
 
 - `<label>_ape.png`, `<label>_rpe.png` (unless `--no-plots`)
 - `<label>_ape_stats.json`, `<label>_rpe_stats.json`, `<label>_summary.json`
@@ -172,22 +218,22 @@ bash scripts/record_check.sh --mode verify \
 
 ## 6. Part 6 — Bonus extension (measured only)
 
-Default: Point-LIO on the same sequence (topic `/aft_mapped_to_init`), or choose
-second-sequence / single-parameter ablation. Plan manifest:
+Done here: Point-LIO on the same sequence (topic `/aft_mapped_to_init`), and a
+sweep of FAST-LIO2 `filter_size_surf`. Plan manifest:
 `configs/part6_sweep.yaml`.
 
 ```bash
 # Default: Point-LIO on same sequence as Part 3
 bash scripts/run_part6_bonus.sh --mode same-sequence --method pointlio \
-    --bag /path/to/bag --gt /path/to/groundtruth.tum --gt-format tum --align sim3
+    --bag ~/bags/raw/HK-Data20190117 --gt ~/bags/gt/HK-Data20190117_gt.tum --gt-format tum --align se3
 
-# Second sequence
+# Optional, not run here: a second sequence (replace both paths with your own)
 bash scripts/run_part6_bonus.sh --mode second-sequence --method pointlio \
     --bag /path/to/second_bag --gt /path/to/gt2.tum
 
 # Single-parameter ablation (example: FAST-LIO2 filter_size_surf)
 bash scripts/run_part6_bonus.sh --mode ablation --method fastlio2 \
-    --bag /path/to/bag --gt /path/to/groundtruth.tum \
+    --bag ~/bags/raw/HK-Data20190117 --gt ~/bags/gt/HK-Data20190117_gt.tum \
     --param filter_size_surf --values 0.5,0.3,0.2
 
 # Preview without ROS:
@@ -200,10 +246,23 @@ Outputs: `results/part6_bonus/<label>/` with logs, manifest, `config_used.yaml`,
 the base YAML and overrides one scalar parameter per run; other parameters stay
 identical.
 
-For Point-LIO RViz, the script runs `rviz2 -d
-$(ros2 pkg prefix point_lio)/share/point_lio/rviz_cfg/loam_livox.rviz` when
-`--rviz true`. Point-LIO also requires `livox_ros_driver2` sourced and its
-config must be checked for IMU parameters (see its README).
+For Point-LIO with RViz, add `--rviz true`; the layout is `configs/pointlio.rviz`.
+
+### Demo video
+
+```bash
+for s in fastlio2 pointlio; do
+  python3 -s scripts/record_rviz.py --out docs/media/raw/demo/$s.mp4 -- scripts/demo_session.sh $s
+done
+for s in sweep eval; do
+  python3 -s scripts/record_rviz.py --no-rviz --out docs/media/raw/demo/$s.mp4 -- scripts/demo_session.sh $s
+done
+python3 -s scripts/make_demo_video.py --out docs/media/raw/demo_video.mp4
+```
+
+`demo_session.sh` runs the real commands. Remove `results/demo` and the sweep folders first when
+repeating: `ros2 bag record` does not overwrite. The cut times are in `make_demo_video.py`.
+`scripts/compare_results.py` prints the table of all runs and draws `results/comparison.png`.
 
 ---
 
@@ -211,7 +270,7 @@ config must be checked for IMU parameters (see its README).
 
 ```bash
 # Preflight: host, ROS, workspace, evo, files, optional bag
-bash scripts/record_check.sh --mode preflight --bag /path/to/bag
+bash scripts/record_check.sh --mode preflight --bag ~/bags/raw/HK-Data20190117
 
 # Record specific topics for N seconds (example)
 bash scripts/record_check.sh --mode record \
@@ -225,37 +284,13 @@ bash scripts/record_check.sh --mode verify --dir results/part3/fastlio2_part3 --
 
 ## 8. Report and deliverables
 
-- `report/part1_odometry_basics.md` — Part 1 fundamentals, metric definitions,
-  platform/dataset table (`[VERIFY]`).
-- `report/part2_paper_forms.md` — structured forms for FAST-LIO2 and Point-LIO
-  with every paper value/page/table left `[VERIFY]` until PDF-checked.
-- `report/part4_comparison.md` — controlled comparison scaffold.
-- `report/part6_bonus.md` — bonus extension procedure + measured-only results.
-- `report/report_draft.md` — Sections 1–7 IEEE-style draft, Appendix A
-  (checklist) and Appendix B (bonus measured results only); ≤10 pages excluding
-  references/appendices `[VERIFY: final page count]`.
-- `report/references.bib`, `report/ieee_refs.md` — IEEE numeric references.
-- `docs/error_log.md` — Symptom | Diagnosis | Fix/Workaround | Unresolved
-  Attempts | Status (pre-filled with real setup findings).
+- `report/report_draft.md` — main report, with Appendix A (checklist) and Appendix B (bonus results).
+- `report/part1_odometry_basics.md` — fundamentals, metrics, platform and dataset.
+- `report/part2_paper_forms.md` — forms for both papers with page, table and equation references.
+- `report/part4_comparison.md` — controlled comparison and discussion.
+- `report/part6_bonus.md` — bonus extension and its results.
+- `report/references.bib`, `report/ieee_refs.md` — references in IEEE style.
+- `docs/error_log.md` — problems met, their causes and solutions.
 - `docs/rviz_checklist.md` — RViz run checklist.
 
-**Never fabricate** ATE/RPE values, hardware specs, paper page/table numbers, or
-terminal errors. Use `[VERIFY]` until confirmed/measured; only put measured
-values in Appendix B.
-
----
-
-## 9. Manual inputs still needed from you
-
-1. **Dataset bag path** and `ros2 bag info` output (topics, LiDAR/IMU types,
-   rates, point timestamp unit), plus **second bag path** if doing the
-   second-sequence bonus.
-2. **Ground-truth file path and format** (TUM/KITTI/EUROC/bag topic), its frame
-   (LiDAR vs IMU body), and preferred evo alignment (`se3` vs `sim3`).
-3. **PDF confirmations** for `[VERIFY]` items: exact venue/volume/pages of both
-   papers, equation/section/table/page numbers, and paper-reported metrics.
-4. **Target machine specs** (`uname -a`, `echo $ROS_DISTRO`, CPU/GPU/RAM) and
-   confirmation that `livox_ros_driver2` is built/sourced.
-5. **RViz screen recording** (and confirmation of frame names/topic visibility in
-   the live system) plus your measured run results/logs to fill Parts 3, 4, 6
-   and Appendix B.
+Every value in the report comes from a saved run in `results/` or from a cited paper.

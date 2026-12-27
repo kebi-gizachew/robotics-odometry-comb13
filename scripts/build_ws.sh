@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the ROS 2 workspace (repo root) with colcon.
 # Usage: scripts/build_ws.sh [--dry-run] [--no-fetch] [--ros-distro <name>]
-set -euo pipefail
+set -eo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DRY_RUN=0

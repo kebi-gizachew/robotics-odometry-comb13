@@ -11,7 +11,7 @@
 #   scripts/record_check.sh --mode record --out results/part3/topics_bag \
 #       --topics "/Odometry /path" --duration 30
 #   scripts/record_check.sh --mode verify --dir results/part3/fastlio2_part3 [--gt]
-set -euo pipefail
+set -eo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MODE="preflight"

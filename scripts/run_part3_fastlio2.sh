@@ -18,6 +18,10 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Clouds exceed the default Fast DDS shared-memory segment; see configs/fastdds_large_clouds.xml
+export FASTRTPS_DEFAULT_PROFILES_FILE="${FASTRTPS_DEFAULT_PROFILES_FILE:-$ROOT/configs/fastdds_large_clouds.xml}"
+# WSL2 only: RViz on the D3D12 GPU driver stalls the VM and hangs, so render on the CPU.
+if grep -qi microsoft /proc/version; then export LIBGL_ALWAYS_SOFTWARE="${LIBGL_ALWAYS_SOFTWARE:-1}" LP_NUM_THREADS="${LP_NUM_THREADS:-6}"; fi
 BAG=""
 CONFIG="$ROOT/configs/fastlio2_override.yaml"
 OUT="$ROOT/results/part3"
@@ -82,6 +86,7 @@ if [ "$DRY_RUN" = 1 ]; then
   exit 0
 fi
 
+set +u  # ROS 2 setup files read unset variables
 DISTRO="${ROS_DISTRO:-humble}"
 if [ -f "/opt/ros/$DISTRO/setup.bash" ]; then
   # shellcheck disable=SC1090
@@ -97,6 +102,11 @@ if [ ! -f "$ROOT/install/setup.bash" ]; then
 fi
 # shellcheck disable=SC1091
 source "$ROOT/install/setup.bash"
+set -u
+
+# Play only what the algorithm subscribes to; other bag topics use message packages
+# (ublox_msgs, novatel_oem7_msgs) that are not installed.
+PLAY_TOPICS="$(sed -nE 's/^[[:space:]]*(lid|imu)_topic:[[:space:]]*"([^"]+)".*/\2/p' "$CONFIG" | xargs)"
 
 mkdir -p "$RUN_DIR/logs"
 cp "$CONFIG" "$RUN_DIR/config_used.yaml"
@@ -118,18 +128,19 @@ cp "$CONFIG" "$RUN_DIR/config_used.yaml"
 LAUNCH_PID=""
 REC_PID=""
 
+# Interrupt a process and its children, give them 10 s, then force them.
+stop_tree() {
+  local pids p i
+  pids="$1 $(pgrep -P "$1" | xargs)"
+  kill -INT $pids 2>/dev/null
+  for i in $(seq 20); do kill -0 $pids 2>/dev/null || return 0; sleep 0.5; done
+  kill -KILL $pids 2>/dev/null
+}
+
 cleanup() {
   set +e
   for pid in "$REC_PID" "$LAUNCH_PID"; do
-    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
-      kill -INT "$pid" 2>/dev/null
-    fi
-  done
-  sleep 2
-  for pid in "$REC_PID" "$LAUNCH_PID"; do
-    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
-      kill -TERM "$pid" 2>/dev/null
-    fi
+    [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && stop_tree "$pid"
     [ -n "$pid" ] && wait "$pid" 2>/dev/null
   done
 }
@@ -140,6 +151,7 @@ ros2 launch fast_lio mapping_rviz.launch.py \
   use_sim_time:=true \
   config_path:="$CFG_DIR" \
   config_file:="$CFG_FILE" \
+  rviz_cfg:="$ROOT/configs/fastlio2.rviz" \
   rviz:="$RVIZ" > "$RUN_DIR/logs/launch.log" 2>&1 &
 LAUNCH_PID=$!
 
@@ -158,10 +170,10 @@ sleep 2
 echo "[play] $BAG (rate=$RATE)"
 set +e
 if [ "$DURATION" != "0" ] && [ "$DURATION" != "0.0" ]; then
-  timeout "$DURATION" ros2 bag play "$BAG" --clock --rate "$RATE" > "$RUN_DIR/logs/play.log" 2>&1
+  timeout "$DURATION" ros2 bag play "$BAG" --topics $PLAY_TOPICS --clock --rate "$RATE" </dev/null > "$RUN_DIR/logs/play.log" 2>&1
   PLAY_RC=$?
 else
-  ros2 bag play "$BAG" --clock --rate "$RATE" > "$RUN_DIR/logs/play.log" 2>&1
+  ros2 bag play "$BAG" --topics $PLAY_TOPICS --clock --rate "$RATE" </dev/null > "$RUN_DIR/logs/play.log" 2>&1
   PLAY_RC=$?
 fi
 set -e
@@ -175,4 +187,4 @@ trap - EXIT
 echo "[done] logs in $RUN_DIR"
 echo "Next: export odometry bag to TUM and evaluate:"
 echo "  python3 scripts/eval_evo.py --extract-bag $RUN_DIR/odom_bag --bag-topic $ODOM_TOPIC --extract-out $RUN_DIR/est.tum"
-echo "  python3 scripts/eval_evo.py --est $RUN_DIR/est.tum --ref <GT_TUM> --format tum --label $LABEL --out-dir $RUN_DIR --align sim3"
+echo "  python3 scripts/eval_evo.py --est $RUN_DIR/est.tum --ref <GT_TUM> --format tum --label $LABEL --out-dir $RUN_DIR --align se3"
