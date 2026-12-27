@@ -12,7 +12,7 @@ Examples:
     # Evaluate ATE and RPE
     python3 scripts/eval_evo.py --est results/part3/run/est.tum \
         --ref /path/to/groundtruth.tum --format tum \
-        --out-dir results/part3/run --label fastlio2 --align sim3
+        --out-dir results/part3/run --label fastlio2 --align se3
 
 Outputs in --out-dir:
     <label>_ape.png, <label>_rpe.png        (trajectory / error plots from evo)
@@ -39,6 +39,18 @@ ALIGN_FLAGS = {
     "se3": ["--align"],
     "sim3": ["--align", "--correct_scale"],
 }
+# Ubuntu's apt matplotlib registers its own mpl_toolkits at start-up, which breaks a newer
+# pip matplotlib. Point mpl_toolkits at the copy next to the matplotlib in use, then run evo.
+EVO_SHIM = """
+import os, sys, matplotlib, mpl_toolkits
+d = os.path.join(os.path.dirname(os.path.dirname(matplotlib.__file__)), 'mpl_toolkits')
+if os.path.isdir(d):
+    mpl_toolkits.__path__ = [d]
+from evo.cli import entry_points
+metric = sys.argv.pop(1)
+sys.argv[0] = 'evo_' + metric
+getattr(entry_points, metric)()
+"""
 STAT_KEYS = ["rmse", "mean", "median", "std", "min", "max", "sse", "npairs"]
 
 
@@ -54,15 +66,21 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--format", default="tum",
                    choices=["tum", "kitti", "euroc", "bag"],
                    help="Trajectory format passed to evo.")
-    p.add_argument("--align", default="sim3", choices=["none", "se3", "sim3"],
-                   help="Alignment passed to evo: none | se3 (--align) | sim3 (--align --correct_scale).")
-    p.add_argument("--rpe-delta", type=float, default=1.0,
+    p.add_argument("--align", default="se3", choices=["none", "se3", "sim3"],
+                   help="Alignment passed to evo: none | se3 (--align) | sim3 (--align --correct_scale). "
+                        "LiDAR odometry is metric, so se3 is the fair choice; sim3 hides scale error.")
+    p.add_argument("--rpe-delta", type=float, default=10.0,
                    help="RPE delta.")
     p.add_argument("--rpe-delta-unit", default="m",
-                   choices=["m", "s", "deg", "rad", "f"],
+                   choices=["m", "d", "r", "f"],
                    help="RPE delta unit.")
     p.add_argument("--t-max-diff", type=float, default=0.01,
                    help="Max timestamp difference for association (seconds).")
+    p.add_argument("--no-interp", action="store_true",
+                   help="Associate nearest stamps instead of interpolating the estimate at the "
+                        "reference stamps (tum only). Interpolation suits low-rate ground truth.")
+    p.add_argument("--max-gap", type=float, default=0.25,
+                   help="Do not interpolate across estimate gaps longer than this (seconds).")
     p.add_argument("--no-plots", action="store_true", help="Do not save trajectory/error plots.")
     p.add_argument("--keep-zips", action="store_true",
                    help="Keep evo --save_results .zip files.")
@@ -148,21 +166,26 @@ def extract_bag_to_tum(bag: str, topic: str, out_path: str) -> int:
 
     out_p = Path(out_path)
     out_p.parent.mkdir(parents=True, exist_ok=True)
-    count = 0
+    rows = []
+    while reader.has_next():
+        tname, data, _ts = reader.read_next()
+        if tname != topic:
+            continue
+        msg = deserialize_message(data, Odometry)
+        pos = msg.pose.pose.position
+        q = msg.pose.pose.orientation
+        rows.append((
+            msg.header.stamp.sec * 10**9 + msg.header.stamp.nanosec,
+            f"{msg.header.stamp.sec}.{msg.header.stamp.nanosec:09d} "
+            f"{pos.x:.9f} {pos.y:.9f} {pos.z:.9f} "
+            f"{q.x:.9f} {q.y:.9f} {q.z:.9f} {q.w:.9f}\n"
+        ))
+    # The reader orders by receive time, which runs backwards when the WSL2 clock is
+    # stepped during recording. Sensor time is the correct order.
+    rows.sort(key=lambda r: r[0])
+    count = len(rows)
     with out_p.open("w", encoding="utf-8", newline="\n") as fh:
-        while reader.has_next():
-            tname, data, _ts = reader.read_next()
-            if tname != topic:
-                continue
-            msg = deserialize_message(data, Odometry)
-            stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
-            pos = msg.pose.pose.position
-            q = msg.pose.pose.orientation
-            fh.write(
-                f"{stamp:.9f} {pos.x:.9f} {pos.y:.9f} {pos.z:.9f} "
-                f"{q.x:.9f} {q.y:.9f} {q.z:.9f} {q.w:.9f}\n"
-            )
-            count += 1
+        fh.writelines(line for _, line in rows)
     if count == 0:
         sys.stderr.write(f"ERROR: no messages on topic '{topic}' extracted from {bag}\n")
         return 1
@@ -208,6 +231,29 @@ def parse_result_zip(zip_path: Path):
         return stats
 
 
+def interpolate_estimate(est: str, ref: str, out: Path, max_gap: float) -> int:
+    """Sample the estimate at the reference stamps (linear position, slerp rotation)."""
+    import numpy as np
+
+    e, r = np.loadtxt(est, ndmin=2), np.loadtxt(ref, ndmin=2)
+    e = e[np.unique(e[:, 0], return_index=True)[1]]
+    rows = []
+    for t in r[:, 0]:
+        j = int(np.searchsorted(e[:, 0], t))
+        if j == 0 or j == len(e) or e[j, 0] - e[j - 1, 0] > max_gap:
+            continue
+        a, b = e[j - 1], e[j]
+        u = (t - a[0]) / (b[0] - a[0])
+        qa, qb = a[4:8], b[4:8] * (1 if a[4:8] @ b[4:8] >= 0 else -1)
+        th = np.arccos(np.clip(qa @ qb, -1, 1))
+        q = (1 - u) * qa + u * qb if th < 1e-6 else \
+            (np.sin((1 - u) * th) * qa + np.sin(u * th) * qb) / np.sin(th)
+        rows.append([t, *(a[1:4] + u * (b[1:4] - a[1:4])), *(q / np.linalg.norm(q))])
+    np.savetxt(out, np.array(rows).reshape(-1, 8), fmt="%.9f")
+    log(f"[interp] {len(rows)} of {len(r)} reference poses matched -> {out}")
+    return len(rows)
+
+
 def run_evo(metric: str, args: argparse.Namespace, out_dir: Path) -> dict:
     exe = shutil.which(f"evo_{metric}")
     if not exe:
@@ -230,17 +276,19 @@ def run_evo(metric: str, args: argparse.Namespace, out_dir: Path) -> dict:
         cmd += ["--delta", str(args.rpe_delta), "--delta_unit", args.rpe_delta_unit]
     cmd += ALIGN_FLAGS[args.align]
     cmd += ["--t_max_diff", str(args.t_max_diff)]
-    cmd += ["--save_results", str(stats_zip)]
+    cmd += ["--save_results", str(stats_zip), "--no_warnings"]  # no overwrite prompt
     if not args.no_plots:
-        cmd += ["--save_plot", str(plot_path)]
+        cmd += ["--save_plot", str(plot_path), "--plot_mode", "xy"]
 
     env = os.environ.copy()
     env.setdefault("MPLBACKEND", "Agg")
 
     log(f"[evo] {' '.join(cmd)}")
+    run_cmd = [sys.executable, "-c", EVO_SHIM, metric] + cmd[1:]
     try:
         proc = subprocess.run(
-            cmd, env=env, capture_output=True, text=True, timeout=args.timeout
+            run_cmd, env=env, capture_output=True, text=True, timeout=args.timeout,
+            stdin=subprocess.DEVNULL,
         )
     except subprocess.TimeoutExpired:
         sys.stderr.write(f"ERROR: evo_{metric} timed out after {args.timeout}s\n")
@@ -263,6 +311,8 @@ def run_evo(metric: str, args: argparse.Namespace, out_dir: Path) -> dict:
         raise SystemExit(1)
 
     stats = parse_result_zip(stats_zip)
+    if not stats.get("npairs") and stats.get("rmse"):
+        stats["npairs"] = round(stats["sse"] / stats["rmse"] ** 2)  # evo does not export it
     (out_dir / f"{args.label}_{metric}_stats.json").write_text(
         json.dumps(stats, indent=2) + "\n", encoding="utf-8"
     )
@@ -323,6 +373,13 @@ def main() -> int:
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    if args.format == "tum" and not args.no_interp:
+        matched = out_dir / f"{args.label}_est_at_gt.tum"
+        if interpolate_estimate(args.est, args.ref, matched, args.max_gap) < 3:
+            sys.stderr.write("ERROR: fewer than 3 reference poses overlap the estimate.\n")
+            return 1
+        args.est = str(matched)
+
     rows = []
     for metric in ("ape", "rpe"):
         stats = run_evo(metric, args, out_dir)
@@ -348,11 +405,12 @@ def main() -> int:
     log(f"=== evo summary: {args.label} ({args.format}, align={args.align}) ===")
     for row in rows:
         log(
-            f"  {row['metric'].upper():3s}  rmse={row['rmse']}  mean={row['mean']}  "
-            f"std={row['std']}  min={row['min']}  max={row['max']}  npairs={row['npairs']}"
+            f"  {row['metric'].upper():3s}  " + "  ".join(
+                f"{k}={row[k]:.3f}" for k in ("rmse", "mean", "median", "std", "min", "max"))
+            + f"  pairs={row['npairs']}"
         )
     if not args.no_plots:
-        log(f"  plots: {out_dir}/{args.label}_ape.png, {out_dir}/{args.label}_rpe.png")
+        log(f"  plots: {out_dir}/{args.label}_ape_{{map,raw}}.png, {out_dir}/{args.label}_rpe_{{map,raw}}.png")
     log(f"  JSON : {out_dir}/{args.label}_summary.json")
     log(f"  CSV  : {out_dir}/summary.csv")
     return 0
