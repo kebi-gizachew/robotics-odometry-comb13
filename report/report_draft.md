@@ -86,17 +86,20 @@ Full forms are in `report/part2_paper_forms.md`.
 
 ### A. Setup
 
-The repository is built on `[VERIFY: Ubuntu version, ROS 2 distro]` with
+The repository is built on Ubuntu 22.04.5 (WSL2 on Windows 11), ROS 2 Humble with
 `fast_lio` from [3] pinned at commit `60c7619…` and `point_lio` from [4] pinned
 at `a8e2d0d…`. Because both upstream READMEs require `livox_ros_driver2` for
-build, it was installed and sourced beforehand `[VERIFY: installed version]`.
-Hardware: `[VERIFY: CPU/GPU/RAM from target host]`. Dataset bag: `[VERIFY: bag
-name/path, duration, LiDAR/IMU topics, rates]`. Ground truth: `[VERIFY: source
-and format]`.
+build, it was installed and sourced beforehand (commit `2144554…`).
+Hardware: Intel Core Ultra 7 255U (14 logical CPUs), integrated Intel Graphics, 15.4 GB RAM (7.5 GB for WSL2); the GPU is not used. Dataset bag: UrbanLoco
+`HK-Data20190117` (`ulhk_4` in both papers), 321.6 s, 600.7 m, Velodyne HDL-32E on
+`/velodyne_points_0` (10 Hz) and IMU on `/imu/data` (100 Hz). Ground truth: NovAtel SPAN `INSPVAX`,
+1 Hz, converted to TUM.
 
 Dataset-dependent parameters were set in `configs/fastlio2_override.yaml`
 (topics, `lidar_type`, `scan_line`, `timestamp_unit`, `acc_norm`/covariances,
-extrinsics, IMU rate) `[VERIFY: list changed values]`.
+extrinsics, IMU rate). Changed from upstream: `lid_topic` = `/velodyne_points_0`,
+`path_en` = true, `pcd_save_en` = false; for Point-LIO `lid_topic`, `acc_norm` = 0.0979
+and `satu_acc` = 0.30, because the bag stores acceleration at 0.01 x m/s^2.
 
 ### B. Procedure
 
@@ -106,20 +109,20 @@ extrinsics, IMU rate) `[VERIFY: list changed values]`.
    `bash scripts/run_part3_fastlio2.sh --bag <BAG> --label fastlio2_part3`.
 4. Extract trajectory from the recorded bag to TUM and evaluate:
    `python3 scripts/eval_evo.py --extract-bag <run>/odom_bag --bag-topic /Odometry --extract-out <run>/est.tum`
-   `python3 scripts/eval_evo.py --est <run>/est.tum --ref <GT> --format tum --label fastlio2_part3 --out-dir <run> --align sim3`.
+   `python3 scripts/eval_evo.py --est <run>/est.tum --ref <GT> --format tum --label fastlio2_part3 --out-dir <run> --align se3`.
 5. Inspect RViz (Appendix A) and record any errors in `docs/error_log.md`.
 
 ### C. Measured Results (Part 3)
 
 | Metric | Value | Source |
 |---|---|---|
-| ATE RMSE (m) | `[VERIFY: measured]` | `<run>/summary.csv` |
-| ATE mean / median / std (m) | `[VERIFY: measured]` | `<run>/summary.csv` |
-| RPE RMSE (m, $\Delta$ = `[VERIFY]`) | `[VERIFY: measured]` | `<run>/summary.csv` |
-| Associated pairs (N) | `[VERIFY]` | `<run>/fastlio2_part3_ape_stats.json` |
-| Alignment | `[VERIFY: sim3/se3/none]` | `run_manifest.txt` / command |
-| Playback rate / run duration | `[VERIFY]` | `run_manifest.txt` |
-| Run status / issues | `[VERIFY: link docs/error_log.md]` | error log |
+| ATE RMSE (m) | 1.201 (paper: 2.57, FAST-LIO2 Table IV) | `results/part3/fastlio2_part3/summary.csv` |
+| ATE mean / median / std (m) | 1.071 / 0.843 / 0.542 | same |
+| RPE RMSE (m, $\Delta$ = 10 m) | 0.993 | same |
+| Associated pairs (N) | 317 ATE, 50 RPE | same |
+| Alignment | SE(3), no scale correction | command |
+| Playback rate / run duration | 1.0 / full bag (321.6 s) | `run_manifest.txt` |
+| Run status / issues | Completed, 3167 of 3178 scans; see `docs/error_log.md` rows 18-24 | error log |
 
 Figures: `[VERIFY: insert <run>/fastlio2_part3_ape.png and _rpe.png from actual
 run; caption with measured values]`.
@@ -147,10 +150,10 @@ differences are documented from `configs/fastlio2_override.yaml` and
 
 | Metric | FAST-LIO2 [1] (ours) | Point-LIO [2] (ours) |
 |---|---|---|
-| ATE RMSE (m) | `[VERIFY: measured]` | `[VERIFY: measured]` |
-| RPE RMSE (m) | `[VERIFY: measured]` | `[VERIFY: measured]` |
-| Processing/wall time | `[VERIFY: measured]` | `[VERIFY: measured]` |
-| Run success / failures | `[VERIFY]` | `[VERIFY]` |
+| ATE RMSE (m) | 1.201 | 1.293 |
+| RPE RMSE (m), 10 m | 0.993 | 1.009 |
+| Processing/wall time | real time at 1.0x; per-scan time not measured | real time at 1.0x; per-scan time not measured |
+| Run success / failures | completed, 3167/3178 scans | completed, 3173/3178 scans |
 
 ### C. Qualitative Discussion
 
@@ -162,13 +165,13 @@ claims must be cited with confirmed page/section references
 
 ## V. Discussion and Limitations
 
-- Results are limited to `[VERIFY: number of sequences]` and one hardware
+- Results are limited to one sequence and one hardware
   setup; generalization is not claimed.
 - Parameter equivalence between the two systems is inherently approximate due
   to differing parameterizations. Differences are listed in
   `report/part4_comparison.md`.
 - Alignment choice (`sim3` vs. `se3`) and timestamp association affect ATE/RPE;
-  a single protocol was fixed `[VERIFY: chosen]`.
+  a single protocol was fixed (SE(3), 10 m RPE delta).
 - Real-time runtime measurements depend on CPU/GPU load and are reported only
   if measured `[VERIFY]`.
 - Any divergence or crash is reported as-is with logs in `docs/error_log.md`.
@@ -247,17 +250,29 @@ Full checklist: `docs/rviz_checklist.md`.
 
 | Run | Method | ATE RMSE (m) | RPE RMSE (m) | Pairs | Source |
 |---|---|---|---|---|---|
-| Part 3 baseline | FAST-LIO2 | `[VERIFY: measured]` | `[VERIFY: measured]` | `[VERIFY]` | `<path>/summary.csv` |
-| Bonus extension | Point-LIO | `[VERIFY: measured]` | `[VERIFY: measured]` | `[VERIFY]` | `<path>/summary.csv` |
+| Part 3 baseline | FAST-LIO2 | 1.201 | 0.993 | 317 / 50 | `results/part3/fastlio2_part3/summary.csv` |
+| Bonus extension | Point-LIO | 1.293 | 1.009 | 317 / 50 | `results/part6_bonus/pointlio_same_sequence/summary.csv` |
 
-Evaluation settings: `[VERIFY: align mode, RPE delta, t_max_diff, bag name, GT
-file]`.
+Evaluation settings: SE(3) alignment, RPE delta 10 m, estimate interpolated at
+the 1 Hz ground-truth stamps, bag `HK-Data20190117`, `HK-Data20190117_gt.tum`.
+
+#### Repeat runs (same settings)
+
+| Method | ATE RMSE (m), run 1 / 2 / 3 | RPE RMSE (m), run 1 / 2 / 3 | Scans, run 1 / 2 / 3 |
+|---|---|---|---|
+| FAST-LIO2 | 1.201 / 1.196 / 1.196 | 0.993 / 0.960 / 0.961 | 3167 / 3168 / 3169 |
+| Point-LIO | 1.293 / 1.226 / 1.322 | 1.009 / 1.063 / 1.008 | 3173 / 3146 / 3171 |
+
+Run 1 was headless and is the main result. Run 2 is in `results/diagnostics/*_rviz_repeat`.
+Run 3 is the 0.5 m sweep run (FAST-LIO2) and the run in the demo video (Point-LIO, `results/demo`).
 
 ### B.2 Optional single-parameter ablation
 
 | Method | Parameter | Value | ATE RMSE (m) | RPE RMSE (m) | Source |
 |---|---|---|---|---|---|
-| `[VERIFY]` | `[VERIFY]` | `[VERIFY]` | `[VERIFY: measured]` | `[VERIFY: measured]` | `<path>/summary.csv` |
+| FAST-LIO2 | `filter_size_surf` | 0.5 (baseline) | 1.196 | 0.961 | `results/part6_bonus/fastlio2_filter_size_surf_0.5` |
+| FAST-LIO2 | `filter_size_surf` | 0.3 | 1.232 | 1.047 | `..._0.3` |
+| FAST-LIO2 | `filter_size_surf` | 0.2 | 1.239 | 1.048 | `..._0.2` |
 
 ### B.3 Notes and failures
 

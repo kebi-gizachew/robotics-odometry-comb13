@@ -26,7 +26,7 @@ bash scripts/run_part3_fastlio2.sh --bag "$BAG" --label fastlio2_part3
 
 # Point-LIO on the same sequence (Part 6 script, records /aft_mapped_to_init)
 bash scripts/run_part6_bonus.sh --mode same-sequence --method pointlio \
-    --bag "$BAG" --gt "$GT_TUM" --gt-format tum --align sim3 \
+    --bag "$BAG" --gt "$GT_TUM" --gt-format tum --align se3 \
     --label pointlio_same_sequence
 ```
 
@@ -38,18 +38,20 @@ Evaluation is done by `scripts/eval_evo.py`; each run writes:
 
 | Metric | FAST-LIO2 [1] (our run) | Point-LIO [2] (our run) | Source file / note |
 |---|---|---|---|
-| Dataset / sequence | `[VERIFY]` | `[VERIFY]` | — |
-| Playback rate | `[VERIFY]` | `[VERIFY]` | — |
-| Trajectory duration / length | `[VERIFY]` | `[VERIFY]` | from bag info / evo |
-| ATE RMSE (m) | `[VERIFY: measured]` | `[VERIFY: measured]` | `summary.csv` |
-| ATE mean / median / std (m) | `[VERIFY: measured]` | `[VERIFY: measured]` | `summary.csv` |
-| RPE RMSE (m, $\Delta$ = `[VERIFY]` m) | `[VERIFY: measured]` | `[VERIFY: measured]` | `summary.csv` |
-| RPE mean / std (m) | `[VERIFY: measured]` | `[VERIFY: measured]` | `summary.csv` |
-| Associated pose pairs (N) | `[VERIFY]` | `[VERIFY]` | evo stats |
-| Alignment / scale correction | `[VERIFY]` | `[VERIFY]` | must match |
-| End-to-end processing time / wall time | `[VERIFY: measured]` | `[VERIFY: measured]` | terminal timestamps |
-| CPU/GPU load (if measured) | `[VERIFY]` | `[VERIFY]` | e.g., `pidstat`, `nvidia-smi` |
-| Run success / failures | `[VERIFY]` | `[VERIFY]` | `docs/error_log.md` |
+| Dataset / sequence | UrbanLoco HK-Data20190117 (`ulhk_4`) | same | — |
+| Playback rate | 1.0 | 1.0 | `run_manifest.txt` |
+| Trajectory duration / length | 316.9 s / 601.6 m | 317 s / 607.1 m | ground truth 600.7 m |
+| ATE RMSE (m) | 1.201 | 1.293 | `summary.csv` |
+| ATE mean / median / std (m) | 1.071 / 0.843 / 0.542 | 1.137 / 1.091 / 0.616 | `summary.csv` |
+| RPE RMSE (m, $\Delta$ = 10 m) | 0.993 | 1.009 | `summary.csv` |
+| RPE mean / std (m) | 0.840 / 0.531 | 0.858 / 0.532 | `summary.csv` |
+| Associated pose pairs (N) | 317 ATE / 50 RPE | 317 ATE / 50 RPE | `summary.csv` |
+| Alignment / scale correction | SE(3) / none | SE(3) / none | same |
+| End-to-end processing time / wall time | kept up at 1.0x; per-scan time not measured | same | — |
+| Sensitivity: ATE / RPE RMSE with ground truth 0.5 s earlier (m) | 0.664 / 0.700 | 0.712 / 0.687 | `results/diagnostics/gt_minus_0.5s`, error log row 21 |
+| ATE RMSE, horizontal / vertical (m) | 1.106 / 0.469 | 1.284 / 0.152 | `scripts/check_time_offset.py` |
+| Paper-reported RMSE on `ulhk_4` (m) | 2.57 (FAST-LIO2 Table IV) | 2.17 (Point-LIO Table 5) | evaluation settings may differ |
+| Run success / failures | 3167 / 3178 scans | 3173 / 3178 scans | `docs/error_log.md` |
 
 ## 4.4 Qualitative comparison matrix (paper claims vs. observations)
 
