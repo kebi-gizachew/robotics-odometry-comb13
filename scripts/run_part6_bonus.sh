@@ -24,7 +24,7 @@
 #                       for fastlio2/filter_size_surf or 4,3,1 for pointlio/point_filter_num)
 #   --gt PATH           Ground-truth trajectory file (TUM by default) for evo evaluation
 #   --gt-format FMT     evo format (default: tum)
-#   --align MODE        evo alignment: none | se3 | sim3 (default: sim3)
+#   --align MODE        evo alignment: none | se3 | sim3 (default: se3)
 #   --out DIR           Output root (default: results/part6_bonus)
 #   --rviz true|false   Launch RViz (default: false for batch runs)
 #   --rate FLOAT        Bag playback rate (default: 1.0)
@@ -33,6 +33,10 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Clouds exceed the default Fast DDS shared-memory segment; see configs/fastdds_large_clouds.xml
+export FASTRTPS_DEFAULT_PROFILES_FILE="${FASTRTPS_DEFAULT_PROFILES_FILE:-$ROOT/configs/fastdds_large_clouds.xml}"
+# WSL2 only: RViz on the D3D12 GPU driver stalls the VM and hangs, so render on the CPU.
+if grep -qi microsoft /proc/version; then export LIBGL_ALWAYS_SOFTWARE="${LIBGL_ALWAYS_SOFTWARE:-1}" LP_NUM_THREADS="${LP_NUM_THREADS:-6}"; fi
 MODE="same-sequence"
 METHOD=""
 BAG=""
@@ -43,7 +47,7 @@ PARAM=""
 VALUES=""
 GT=""
 GT_FORMAT="tum"
-ALIGN="sim3"
+ALIGN="se3"
 OUT="$ROOT/results/part6_bonus"
 RVIZ="false"
 RATE="1.0"
@@ -143,6 +147,7 @@ if [ "$DRY_RUN" != 1 ] && [ -n "$GT" ] && [ ! -f "$GT" ]; then
 fi
 
 source_ros_and_ws() {
+  set +u  # ROS 2 setup files read unset variables
   local distro="${ROS_DISTRO:-humble}"
   if [ -f "/opt/ros/$distro/setup.bash" ]; then
     # shellcheck disable=SC1090
@@ -158,6 +163,7 @@ source_ros_and_ws() {
   fi
   # shellcheck disable=SC1091
   source "$ROOT/install/setup.bash"
+  set -u
 }
 
 # Create a parameter-overridden config copy (single parameter, scalar values only).
@@ -187,6 +193,15 @@ make_config_variant() {
   fi
 }
 
+# Interrupt a process and its children, give them 10 s, then force them.
+stop_tree() {
+  local pids p i
+  pids="$1 $(pgrep -P "$1" | xargs)"
+  kill -INT $pids 2>/dev/null
+  for i in $(seq 20); do kill -0 $pids 2>/dev/null || return 0; sleep 0.5; done
+  kill -KILL $pids 2>/dev/null
+}
+
 run_one() {
   local label="$1" method="$2" bag="$3" cfg="$4" odom_topic="$5"
   local run_dir="$OUT/$label"
@@ -205,7 +220,7 @@ run_one() {
     else
       echo "    ros2 run point_lio pointlio_mapping --ros-args -r __node:=laserMapping -p use_sim_time:=true --params-file $cfg > $run_dir/logs/launch.log 2>&1 &"
       if [ "$RVIZ" = "true" ]; then
-        echo "    rviz2 -d install/point_lio/share/point_lio/rviz_cfg/loam_livox.rviz > $run_dir/logs/rviz.log 2>&1 &"
+        echo "    rviz2 -d configs/pointlio.rviz > $run_dir/logs/rviz.log 2>&1 &"
       fi
     fi
     echo "    ros2 bag record -o $run_dir/odom_bag $odom_topic > $run_dir/logs/record.log 2>&1 &"
@@ -216,6 +231,11 @@ run_one() {
     fi
     return 0
   fi
+
+  # Play only what the algorithm subscribes to; other bag topics use message packages
+  # (ublox_msgs, novatel_oem7_msgs) that are not installed.
+  local play_topics
+  play_topics="$(sed -nE 's/^[[:space:]]*(lid|imu)_topic:[[:space:]]*"([^"]+)".*/\2/p' "$cfg" | xargs)"
 
   mkdir -p "$run_dir/logs"
   cp "$cfg" "$run_dir/config_used.yaml"
@@ -241,11 +261,7 @@ run_one() {
   cleanup_one() {
     set +e
     for pid in "$rec_pid" "$rviz_pid" "$launch_pid"; do
-      if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then kill -INT "$pid" 2>/dev/null; fi
-    done
-    sleep 2
-    for pid in "$rec_pid" "$rviz_pid" "$launch_pid"; do
-      if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then kill -TERM "$pid" 2>/dev/null; fi
+      [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && stop_tree "$pid"
       [ -n "$pid" ] && wait "$pid" 2>/dev/null
     done
   }
@@ -267,9 +283,7 @@ run_one() {
       --params-file "$cfg" > "$run_dir/logs/launch.log" 2>&1 &
     launch_pid=$!
     if [ "$RVIZ" = "true" ]; then
-      local pkg_prefix
-      pkg_prefix="$(ros2 pkg prefix point_lio)"
-      rviz2 -d "$pkg_prefix/share/point_lio/rviz_cfg/loam_livox.rviz" \
+      rviz2 -d "$ROOT/configs/pointlio.rviz" \
         > "$run_dir/logs/rviz.log" 2>&1 &
       rviz_pid=$!
     fi
@@ -292,11 +306,11 @@ run_one() {
   echo "[run:$label] playing bag ..."
   set +e
   if [ "$DURATION" != "0" ] && [ "$DURATION" != "0.0" ]; then
-    timeout "$DURATION" ros2 bag play "$bag" --clock --rate "$RATE" \
+    timeout "$DURATION" ros2 bag play "$bag" --topics $play_topics --clock --rate "$RATE" </dev/null \
       > "$run_dir/logs/play.log" 2>&1
     local play_rc=$?
   else
-    ros2 bag play "$bag" --clock --rate "$RATE" \
+    ros2 bag play "$bag" --topics $play_topics --clock --rate "$RATE" </dev/null \
       > "$run_dir/logs/play.log" 2>&1
     local play_rc=$?
   fi
