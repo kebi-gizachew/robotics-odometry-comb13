@@ -1,0 +1,37 @@
+{
+  "label": "pointlio_gt_minus_0.5s",
+  "metrics": [
+    {
+      "label": "pointlio_gt_minus_0.5s",
+      "metric": "ape",
+      "align": "se3",
+      "format": "tum",
+      "rpe_delta": "",
+      "rpe_delta_unit": "",
+      "rmse": 0.7118535995462142,
+      "mean": 0.6146785426411459,
+      "median": 0.5131078303980183,
+      "std": 0.3590345894248339,
+      "min": 0.16515945154412345,
+      "max": 1.9397394734477624,
+      "sse": 160.6351684582479,
+      "npairs": 317
+    },
+    {
+      "label": "pointlio_gt_minus_0.5s",
+      "metric": "rpe",
+      "align": "se3",
+      "format": "tum",
+      "rpe_delta": 10.0,
+      "rpe_delta_unit": "m",
+      "rmse": 0.687469589324665,
+      "mean": 0.646184922259214,
+      "median": 0.5958427465067664,
+      "std": 0.234647570818615,
+      "min": 0.27003454533470245,
+      "max": 1.2629676076503245,
+      "sse": 23.630721812311176,
+      "npairs": 50
+    }
+  ]
+}
