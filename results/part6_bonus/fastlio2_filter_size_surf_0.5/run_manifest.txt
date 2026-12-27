@@ -1,0 +1,16 @@
+label=fastlio2_filter_size_surf_0.5
+mode=ablation
+method=fastlio2
+date_utc=2026-12-27T12:06:38Z
+host=Linux LAPTOP-JO8MAA22 6.18.58.1-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Tue Oct 27 00:24:11 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+ros_distro=humble
+git_commit=2cb8c62684d50f6b0f058ee7f6865acc2381ed72
+bag=/home/kebis/bags/raw/HK-Data20190117
+config=/home/kebis/robotics-comb13/results/part6_bonus/fastlio2_filter_size_surf_0.5_config_used.yaml
+odom_topic=/Odometry
+rviz=false
+rate=1.0
+duration=0
+ground_truth=/home/kebis/bags/gt/HK-Data20190117_gt.tum
+align=se3
+play_rc=0

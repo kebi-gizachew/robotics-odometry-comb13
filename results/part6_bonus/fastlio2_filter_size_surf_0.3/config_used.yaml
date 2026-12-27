@@ -1,0 +1,54 @@
+# FAST-LIO2 ROS 2 override template (package: fast_lio, upstream pinned commit in src/README.md)
+# Passed via:
+#   ros2 launch fast_lio mapping_rviz.launch.py \
+#       config_path:=$(pwd)/configs config_file:=fastlio2_override.yaml use_sim_time:=true
+#
+# Dataset: UrbanLoco HK-Data20190117 ("ulhk_4" in both papers), Velodyne HDL-32E + Xsens MTi-10.
+# Values follow upstream config/velodyne.yaml except lid_topic, path_en, pcd_save_en
+# (marked CHANGED). Dataset values were checked against the bag contents on 2026-12-26.
+/**:
+    ros__parameters:
+        feature_extract_enable: false   # FAST-LIO2 direct mode: no feature extraction
+        point_filter_num: 4             # input downsampling (upstream velodyne: 4, avia: 3)
+        max_iteration: 3
+        filter_size_surf: 0.3  # part6 override
+        filter_size_map: 0.5
+        cube_side_length: 1000.0
+        runtime_pos_log_enable: false
+        map_file_path: "./test.pcd"
+
+        common:
+            lid_topic: "/velodyne_points_0"   # CHANGED (upstream /velodyne_points): topic name in the ROS 2 bag
+            imu_topic: "/imu/data"            # 100 Hz; accel is ~0.098 at rest (0.01 x m/s^2), normalised by FAST-LIO2 itself
+            time_sync_en: false
+            time_offset_lidar_to_imu: 0.0     # only non-zero if calibrated (e.g. LI-Init)
+
+        preprocess:
+            lidar_type: 2                     # 1=Livox, 2=Velodyne, 3=Ouster
+            scan_line: 32                     # match LiDAR (16/32/64/...)
+            scan_rate: 10                     # Hz, Velodyne only
+            timestamp_unit: 2                 # unused here: clouds have no per-point time, so offsets come from yaw + scan_rate
+            blind: 2.0                        # m, minimum range filter
+
+        mapping:
+            acc_cov: 0.1
+            gyr_cov: 0.1
+            b_acc_cov: 0.0001
+            b_gyr_cov: 0.0001
+            fov_degree: 360.0                 # 360 for spinning LiDAR, 90 for Avia
+            det_range: 100.0                  # m
+            extrinsic_est_en: false
+            extrinsic_T: [0.0, 0.0, 0.28]     # upstream Point-LIO config labels this value "ulhk"
+            extrinsic_R: [1.0, 0.0, 0.0,      # upstream Point-LIO config labels identity "ulhk 4"
+                          0.0, 1.0, 0.0,
+                          0.0, 0.0, 1.0]
+
+        publish:
+            path_en: true                     # CHANGED (upstream false): RViz must show the trajectory
+            scan_publish_en: true
+            dense_publish_en: true
+            scan_bodyframe_pub_en: true
+
+        pcd_save:
+            pcd_save_en: false                # CHANGED (upstream true): avoids keeping every cloud in RAM
+            interval: -1

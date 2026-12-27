@@ -22,11 +22,11 @@ part6:
     single_parameter_ablation:
       # Ablate ONE parameter, keep everything else controlled.
       method: fast_lio             # or point_lio
-      parameter: filter_size_surf  # [VERIFY] exact parameter name exists in the yaml
-      values: [0.5, 0.3, 0.2]      # [VERIFY] values are valid for the chosen method
+      parameter: filter_size_surf  # m, voxel size of the downsampled scan
+      values: [0.5, 0.3, 0.2]      # 0.5 = baseline
       controlled_variables:
         - "same bag, same ground truth"
-        - "same evo alignment and RPE delta (1.0 m)"
+        - "same evo alignment and RPE delta (10 m)"
         - "same hardware / ROS 2 distro / build flags"
         - "same all other parameters"
       success_criterion: "report measured ATE/RPE per value; no fabricated results"
