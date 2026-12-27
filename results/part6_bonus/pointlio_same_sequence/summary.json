@@ -1,0 +1,36 @@
+{
+  "runs": [
+    {
+      "label": "pointlio_same_sequence",
+      "metric": "ape",
+      "align": "se3",
+      "format": "tum",
+      "rpe_delta": "",
+      "rpe_delta_unit": "",
+      "rmse": 1.2932397713636257,
+      "mean": 1.1370156149782848,
+      "median": 1.091487150644023,
+      "std": 0.6161692929156692,
+      "min": 0.1504201706561603,
+      "max": 3.0101132064772806,
+      "sse": 530.1727066770158,
+      "npairs": 317
+    },
+    {
+      "label": "pointlio_same_sequence",
+      "metric": "rpe",
+      "align": "se3",
+      "format": "tum",
+      "rpe_delta": 10.0,
+      "rpe_delta_unit": "m",
+      "rmse": 1.0092207830754598,
+      "mean": 0.8578911387324355,
+      "median": 0.7180115567887027,
+      "std": 0.53155374429667,
+      "min": 0.3356026429280738,
+      "max": 2.934144566224758,
+      "sse": 50.92632944957221,
+      "npairs": 50
+    }
+  ]
+}
