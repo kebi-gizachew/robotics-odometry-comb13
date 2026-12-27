@@ -42,7 +42,7 @@ Both methods use the same geometric idea. A LiDAR point is moved to the global f
 the current pose, its five nearest map points are found, and a small plane is fitted to
 them. The residual is the distance from the point to that plane:
 
-$$z = u^\top\left({}^G T_I~{}^I T_L~{}^L p - q\right)$$
+$$z = u^\top\left({}^G T_I {}^I T_L {}^L p - q\right)$$
 
 where $u$ is the plane normal and $q$ a point on the plane ([1], Eq. (9), Sec. IV-B).
 Point-LIO uses the same type of residual for one point at a time ([2], Eqs. (6) and (12)).
@@ -58,7 +58,7 @@ translation part of the error (`trans_part`).
 **Absolute Trajectory Error (ATE, called APE in evo)** measures global consistency:
 
 $$\mathrm{ATE}_{\mathrm{RMSE}} = \sqrt{\frac{1}{N}\sum_{i=1}^{N}
-\lVert \mathrm{trans}(T_i^{-1}~S~\hat T_i)\rVert^2 }$$
+\lVert \mathrm{trans}(T_i^{-1} S \hat T_i)\rVert^2 }$$
 
 **Relative Pose Error (RPE)** measures local drift over pose pairs $(i, j)$ that are a fixed
 distance $\Delta$ apart:

@@ -42,7 +42,7 @@ A tightly coupled LIO filter predicts the state with the IMU and corrects it wit
 matched to a local map. Both papers estimate orientation, position, velocity, IMU biases and
 gravity. Both use the distance from a point to a plane fitted to its five nearest map points:
 
-$$z = u^\top\left({}^G T_I~{}^I T_L~{}^L p - q\right),$$
+$$z = u^\top\left({}^G T_I {}^I T_L {}^L p - q\right),$$
 
 where $u$ is the plane normal and $q$ a point on the plane ([1], Eq. (9), p. 5; [2], Eq. (6), p. 5).
 

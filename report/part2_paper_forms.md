@@ -77,17 +77,17 @@ between two states.
 **FAST-LIO2** (pp. 4-6)
 
 - Propagation with each IMU sample, Eq. (6):
-  $\hat x_{i+1} = \hat x_i \boxplus (\Delta t~f(\hat x_i, u_i, 0))$
+  $\hat x_{i+1} = \hat x_i \boxplus (\Delta t f(\hat x_i, u_i, 0))$
 - Point-to-plane residual, Eq. (9):
-  $z_j^\kappa = u_j^\top\left({}^G\hat T_{I_k}^\kappa~{}^I\hat T_{L_k}^\kappa~{}^L p_j - {}^G q_j\right)$
+  $z_j^\kappa = u_j^\top\left({}^G\hat T_{I_k}^\kappa {}^I\hat T_{L_k}^\kappa {}^L p_j - {}^G q_j\right)$
 - Kalman gain, Eq. (14): $K = (H^\top R^{-1} H + P^{-1})^{-1} H^\top R^{-1}$.
   The inverted matrix has the size of the state, not of the measurement, which is much faster
   with thousands of points.
 
 **Point-LIO** (pp. 4-6)
 
-- Motion model, from Eq. (2): $\dot R = R\lfloor\omega\rfloor,\ \dot p = v,\ \dot v = R a + g,\
-  \dot\omega = w_g,\ \dot a = w_a$
+- Motion model, from Eq. (2): $\dot R = R\lfloor\omega\rfloor$, $\dot p = v$, $\dot v = R a + g$,
+  $\dot\omega = w_g$, $\dot a = w_a$
 - LiDAR measurement for one point, Eq. (6):
   $0 = u_k^\top\left({}^G T_{I_k}({}^I p_{m_k} - n_{L_k}) - {}^G q_k\right)$
 - IMU measurement, Eq. (7): $\omega_m = \omega + b_g + n_g,\quad a_m = a + b_a + n_a$
