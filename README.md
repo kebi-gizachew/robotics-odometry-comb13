@@ -4,7 +4,7 @@ ROS 2 LiDAR-inertial odometry benchmark for **Combination 13: FAST-LIO2 vs.
 Point-LIO**, with an `evo` ATE/RPE evaluation pipeline and a Part 6 bonus
 extension.
 
-**Author:** Kebron Gizachew
+**Author:** Kebron Gizachew (UGR/2666/16)
 
 Both methods were built and run on ROS 2 Humble with the UrbanLoco sequence `HK-Data20190117`
 (`ulhk_4` in both papers, 600.7 m), and evaluated against its ground truth.
